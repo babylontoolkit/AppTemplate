@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { isGzipEncodedUrl } from "./gzip-encoding.ts";
 import { contentInstallerPlugin } from "./vite-content-installer.ts";
 import { LOWERCASE_HASH_CHARACTERS, lowercaseAssetFileName, lowercaseChunkFileName, lowercaseEntryFileName, lowercaseOutputGuardPlugin } from "./vite-lowercase-output.ts";
+import { engineChunkGuardPlugin } from "./vite-engine-chunk-guard.ts";
 
 /**
  * Finds the content installer's service worker in the toolkit package, or "" when this @babylonjs-toolkit/next has none
@@ -124,6 +125,10 @@ export default defineConfig(({ mode }) => ({
             // The content installer loads on Home once the page is idle. It needs only Babylon's dependency-free
             // Observable, so both get a tiny chunk of their own instead of pulling the 10MB babylon chunk onto Home.
             { name: "content-installer", test: /[\\/]contentinstaller\.js$|[\\/]@babylonjs[\\/]core[\\/]Misc[\\/]observable(\.pure)?\.js$/ },
+            // React first: the babylon group also captures what its modules import, and @babylonjs/inspector (or any
+            // React-based Babylon package) imports React, which would then land in the engine chunk and make the first
+            // page wait for the whole engine. engineChunkGuardPlugin fails the build if any page-load chunk reaches babylon.
+            { name: "react", test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
             { name: "babylon", test: /babylonjs/ },
             { name: "vendor", test: /node_modules/ },
           ],
@@ -202,6 +207,7 @@ export default defineConfig(({ mode }) => ({
     contentInstallerPlugin({ workerSourcePath: resolveWorkerSource(), excludePatterns: [/\.map$/] }),
     // Fails the build when any output file (bundled or copied from public/) has an uppercase letter in its path.
     lowercaseOutputGuardPlugin(),
+    engineChunkGuardPlugin(),
     {
       name: "configure-response-headers",
       configureServer: (server) => {
